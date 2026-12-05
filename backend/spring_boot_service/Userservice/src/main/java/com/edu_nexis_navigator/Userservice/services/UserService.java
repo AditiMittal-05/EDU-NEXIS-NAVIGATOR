@@ -1,22 +1,28 @@
 package com.edu_nexis_navigator.Userservice.services;
 
 import com.edu_nexis_navigator.Userservice.dto.*;
+import com.edu_nexis_navigator.Userservice.entity.PasswordResetTokenEntity;
 import com.edu_nexis_navigator.Userservice.entity.UserEntity;
 import com.edu_nexis_navigator.Userservice.exception.UserAlreadyExistsException;
 import com.edu_nexis_navigator.Userservice.exception.UserNotFoundException;
+import com.edu_nexis_navigator.Userservice.repository.PasswordResetTokenRepository;
 import com.edu_nexis_navigator.Userservice.repository.UserRepository;
 import com.edu_nexis_navigator.Userservice.security.JwtUtil;
 import com.edu_nexis_navigator.Userservice.security.TokenBlacklistService;
-
-import java.nio.charset.StandardCharsets;
-import java.util.Date;
-
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Date;
+import java.util.UUID;
 
 @Service
 public class UserService {
@@ -26,15 +32,27 @@ public class UserService {
     private final JwtUtil jwtUtils;
     private final AuthenticationManager authenticationManager;
     private final TokenBlacklistService tokenBlacklistService;
+    private final PasswordResetTokenRepository tokenRepository;
+    private final EmailService emailService;
+    private final long expirationMinutes;
 
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtUtil jwtUtils,
-            AuthenticationManager authenticationManager, TokenBlacklistService tokenBlacklistService) {
-        super();
+    public UserService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            JwtUtil jwtUtils,
+            AuthenticationManager authenticationManager,
+            TokenBlacklistService tokenBlacklistService,
+            PasswordResetTokenRepository tokenRepository,
+            EmailService emailService,
+            @Value("${app.password-reset.expiration-minutes:2}") long expirationMinutes) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
         this.authenticationManager = authenticationManager;
         this.tokenBlacklistService = tokenBlacklistService;
+        this.tokenRepository = tokenRepository;
+        this.emailService = emailService;
+        this.expirationMinutes = expirationMinutes;
     }
 
     public RegisterResponse registerUser(RegisterRequest request) {
@@ -52,7 +70,7 @@ public class UserService {
         user.setUsername(request.username());
         user.setEmail(request.email());
         user.setPassword(passwordEncoder.encode(request.password()));
-        
+
         userRepository.save(user);
 
         return new RegisterResponse("User registered successfully!", user.getUsername(), user.getEmail());
@@ -92,10 +110,55 @@ public class UserService {
                 .orElseThrow(() -> new UserNotFoundException("User not found with username: " + username));
         return new UserProfileResponse(user.getUsername(), user.getEmail());
     }
-    
+
     public UserEntity getUserById(Long id) {
         return userRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
     }
 
+    @Transactional
+    public MessageResponse requestPasswordReset(ForgotPasswordRequest request) {
+        UserEntity user = userRepository.findByEmail(request.email())
+                .orElseThrow(() -> new UserNotFoundException("User not found with email: " + request.email()));
+
+        tokenRepository.deleteByUser(user);
+
+        String rawToken = UUID.randomUUID().toString();
+        Instant expiryTime = Instant.now().plus(expirationMinutes, ChronoUnit.MINUTES);
+
+        PasswordResetTokenEntity resetToken = new PasswordResetTokenEntity(
+                rawToken,
+                user,
+                expiryTime,
+                false
+        );
+        tokenRepository.save(resetToken);
+
+        emailService.sendPasswordResetEmail(user.getEmail(), rawToken, expirationMinutes);
+
+        return new MessageResponse("Password reset email sent. Valid for " + expirationMinutes + " minutes.");
+    }
+
+    @Transactional
+    public MessageResponse resetPassword(ResetPasswordRequest request) {
+        PasswordResetTokenEntity resetToken = tokenRepository.findByToken(request.token())
+                .orElseThrow(() -> new RuntimeException("Invalid password reset token"));
+
+        if (resetToken.isUsed()) {
+            throw new RuntimeException("This reset token has already been used");
+        }
+
+        if (resetToken.isExpired()) {
+            throw new RuntimeException("Reset token has expired. Please request a new one.");
+        }
+
+        UserEntity user = resetToken.getUser();
+        user.setPassword(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+
+        resetToken.setUsed(true);
+        tokenRepository.save(resetToken);
+
+        return new MessageResponse("Password has been reset successfully.");
+    }
 }

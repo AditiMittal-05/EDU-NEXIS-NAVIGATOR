@@ -9,10 +9,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.edu_nexis_navigator.Userservice.dto.ForgotPasswordRequest;
 import com.edu_nexis_navigator.Userservice.dto.LoginRequest;
 import com.edu_nexis_navigator.Userservice.dto.LoginResponse;
+import com.edu_nexis_navigator.Userservice.dto.MessageResponse;
 import com.edu_nexis_navigator.Userservice.dto.RegisterRequest;
 import com.edu_nexis_navigator.Userservice.dto.RegisterResponse;
+import com.edu_nexis_navigator.Userservice.dto.ResetPasswordRequest;
 import com.edu_nexis_navigator.Userservice.services.UserService;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,5 +49,15 @@ public class AuthController {
         String authHeader = request.getHeader("Authorization");
         userService.logout(authHeader);
         return ResponseEntity.ok(Map.of("message", "Logged out successfully"));
+    }
+    
+    @PostMapping("/forgot-password")
+    public ResponseEntity<MessageResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        return ResponseEntity.ok(userService.requestPasswordReset(request));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<MessageResponse> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        return ResponseEntity.ok(userService.resetPassword(request));
     }
 }
