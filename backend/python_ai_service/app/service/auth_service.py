@@ -3,10 +3,38 @@ from typing import Optional
 import httpx
 from fastapi import HTTPException
 from app.config import SPRING_AUTH_BASE_URL
-from app.repository import record_user_logout, save_registered_user, sync_and_get_user_profile
-from app.schemas import LogoutResponse, RegisterRequest, RegisterResponse
-from app.repository import record_user_login, save_registered_user
-from app.schemas import LoginRequest, LoginResponse, RegisterRequest, RegisterResponse , UserProfileResponse
+from app.repository import (
+    record_forgot_password_request,
+    record_password_reset_success,
+    record_user_login,
+    record_user_logout,
+    save_registered_user,
+    sync_and_get_user_profile,
+)
+from app.schemas import (
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    LoginRequest,
+    LoginResponse,
+    LogoutResponse,
+    RegisterRequest,
+    RegisterResponse,
+    ResetPasswordRequest,
+    ResetPasswordResponse,
+    UserProfileResponse,
+)
+
+
+def _extract_spring_error(response: httpx.Response, default_message: str) -> str:
+    """Extracts a human-readable error message from a Spring Boot JSON/text response."""
+    try:
+        err_body = response.json()
+        validation_errors = err_body.get("validationErrors")
+        if isinstance(validation_errors, dict) and validation_errors:
+            return "; ".join(f"{k}: {v}" for k, v in validation_errors.items())
+        return err_body.get("message") or err_body.get("error") or response.text or default_message
+    except Exception:
+        return response.text or default_message
 
 
 async def proxy_register_and_store(payload: RegisterRequest) -> RegisterResponse:
@@ -169,3 +197,83 @@ async def proxy_logout_and_log(authorization :str, username: Optional[str] = Non
         pass  # Do not block logout response if MongoDB audit logging hiccups
 
     return LogoutResponse(message=message, username=username)
+
+
+async def proxy_forgot_password(payload: ForgotPasswordRequest) -> ForgotPasswordResponse:
+    spring_forgot_url = f"{SPRING_AUTH_BASE_URL}/auth/forgot-password"
+    clean_email = payload.email.strip()
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        try:
+            response = await client.post(
+                spring_forgot_url,
+                json={"email": clean_email},
+            )
+        except httpx.RequestError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail=f"Spring Boot Auth Service unreachable: {str(exc)}",
+            )
+
+    if response.status_code != 200:
+        err_msg = _extract_spring_error(response, "Unable to process password reset request.")
+        raise HTTPException(status_code=response.status_code, detail=err_msg)
+
+    spring_data = response.json()
+    spring_message = spring_data.get("message", "Password reset email sent.")
+
+    try:
+        mongo_id = record_forgot_password_request(clean_email, spring_message)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Reset email sent by Spring Boot, but failed to log in MongoDB: {str(exc)}",
+        )
+
+    return ForgotPasswordResponse(
+        message=spring_message,
+        email=clean_email,
+        mongo_id=mongo_id,
+    )
+
+
+async def proxy_reset_password(payload: ResetPasswordRequest) -> ResetPasswordResponse:
+    spring_reset_url = f"{SPRING_AUTH_BASE_URL}/auth/reset-password"
+    clean_token = payload.token.strip()
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        try:
+            response = await client.post(
+                spring_reset_url,
+                json={
+                    "token": clean_token,
+                    "newPassword": payload.newPassword,
+                },
+            )
+        except httpx.RequestError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail=f"Spring Boot Auth Service unreachable: {str(exc)}",
+            )
+
+    if response.status_code != 200:
+        err_msg = _extract_spring_error(response, "Password reset failed in Spring Boot service.")
+        if response.status_code == 500 and err_msg == "An unexpected internal error occurred":
+            err_msg = "Invalid, expired, or already-used reset token. Please request a new one."
+        raise HTTPException(status_code=response.status_code, detail=err_msg)
+
+    spring_data = response.json()
+    spring_message = spring_data.get("message", "Password has been reset successfully.")
+
+    try:
+        mongo_id = record_password_reset_success(clean_token, spring_message)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Password updated in Spring Boot, but failed to log in MongoDB: {str(exc)}",
+        )
+
+    return ResetPasswordResponse(
+        message=spring_message,
+        mongo_id=mongo_id,
+    )

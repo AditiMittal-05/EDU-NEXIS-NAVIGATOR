@@ -7,6 +7,8 @@ import ScholarshipsCoursesExplorer from '../features/scholarships-courses/Schola
 import Login from '../features/auth/pages/Login';
 import Register from '../features/auth/pages/Register';
 import Logout from '../features/auth/pages/Logout';
+import ForgotPassword from '../features/auth/pages/ForgotPassword';
+import ResetPassword from '../features/auth/pages/ResetPassword';
 import { ProtectedRoute, PublicOnlyRoute } from '../features/auth/components/ProtectedRoute';
 
 export const routes = createBrowserRouter([
@@ -21,6 +23,14 @@ export const routes = createBrowserRouter([
       {
         path: '/register',
         element: <Register />,
+      },
+      {
+        path: '/forgot-password',
+        element: <ForgotPassword />,
+      },
+      {
+        path: '/reset-password',
+        element: <ResetPassword />,
       },
     ],
   },

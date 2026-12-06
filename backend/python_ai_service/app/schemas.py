@@ -1,7 +1,5 @@
-from email import message
-from typing import List, Optional
-from pydantic import BaseModel, Field
-from typing import Literal
+from typing import List, Literal, Optional
+from pydantic import BaseModel, Field, field_validator
 
 class StudentProfileRequest(BaseModel):
     degree: str = Field(..., example="B.Tech Information Technology")
@@ -64,8 +62,36 @@ class UserProfileResponse(BaseModel):
     last_login_at: Optional[str] = None
 
 class LogoutResponse(BaseModel):
-    message:str
-    username:Optional[str] = None
+    message: str
+    username: Optional[str] = None
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=3, example="developerayush014@gmail.com")
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_format(cls, value: str) -> str:
+        clean = value.strip()
+        if "@" not in clean or "." not in clean.split("@")[-1]:
+            raise ValueError("Invalid email format")
+        return clean
+
+
+class ForgotPasswordResponse(BaseModel):
+    message: str
+    email: str
+    mongo_id: Optional[str] = None
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(..., min_length=1, example="550e8400-e29b-41d4-a716-446655440000")
+    newPassword: str = Field(..., min_length=6, max_length=72, example="NewPass@123")
+
+
+class ResetPasswordResponse(BaseModel):
+    message: str
+    mongo_id: Optional[str] = None
 
 class OpportunityItem(BaseModel):
     id: str = Field(description="Slugified unique ID, e.g., isro-icrb-sc-2026")

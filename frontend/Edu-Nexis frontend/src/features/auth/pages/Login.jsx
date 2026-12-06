@@ -214,9 +214,9 @@ export default function Login() {
                   <label htmlFor="password" className="text-sm font-semibold text-slate-800">
                     Password <span className="text-red-500">*</span>
                   </label>
-                  <a href="#forgot-password" className="text-xs text-teal-700 font-medium hover:underline">
+                  <Link to="/forgot-password" className="text-xs text-teal-700 font-medium hover:underline">
                     Forgot password?
-                  </a>
+                  </Link>
                 </div>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
