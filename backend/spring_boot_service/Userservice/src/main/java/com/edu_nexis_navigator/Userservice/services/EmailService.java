@@ -9,6 +9,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 import java.io.UnsupportedEncodingException;
+import java.util.Date;
 
 @Service
 public class EmailService {
@@ -31,64 +32,73 @@ public class EmailService {
             MimeMessage mimeMessage = javaMailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
 
-            helper.setFrom(new InternetAddress(fromEmail, "EDU-NEXIS Navigator"));
+            InternetAddress sender = new InternetAddress(fromEmail, "EDU-NEXIS Navigator");
+            helper.setFrom(sender);
+            helper.setReplyTo(sender);
             helper.setTo(toEmail);
-            helper.setSubject(otpCode + " is your EDU-NEXIS Navigator Password Reset OTP");
+            helper.setSentDate(new Date());
+            helper.setSubject("EDU-NEXIS Navigator: Password Reset Verification Code");
 
             String safeUser = (username != null && !username.isBlank()) ? username : "Learner";
 
+            // 1. Clean Plain-Text Alternative (Prevents Gmail HTML-only spam flag)
+            String plainTextBody =
+                    "Hi " + safeUser + ",\n\n" +
+                    "We received a request to reset the password for your EDU-NEXIS Navigator account.\n\n" +
+                    "Your 6-digit verification code is: " + otpCode + "\n\n" +
+                    "This code will expire in " + expirationMinutes + " minutes. Please do not share it with anyone.\n" +
+                    "If you did not request a password reset, you can safely ignore this message.\n\n" +
+                    "Regards,\n" +
+                    "EDU-NEXIS Navigator Team\n" +
+                    fromEmail;
+
+            // 2. Clean Transactional HTML Body
             String htmlBody = """
                 <!DOCTYPE html>
-                <html>
-                <body style="margin:0; padding:0; background-color:#f4f2f8; font-family: 'Segoe UI', Roboto, Arial, sans-serif;">
-                  <table width="100%%" cellpadding="0" cellspacing="0" style="padding:32px 16px;">
+                <html lang="en">
+                <head>
+                  <meta charset="UTF-8" />
+                  <title>EDU-NEXIS Navigator Verification Code</title>
+                </head>
+                <body style="margin:0; padding:0; background-color:#f8fafc; font-family: Arial, Helvetica, sans-serif; color:#1e293b;">
+                  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="padding:28px 16px;">
                     <tr>
                       <td align="center">
-                        <table width="100%%" cellpadding="0" cellspacing="0" style="max-width:520px; background:#ffffff; border-radius:16px; overflow:hidden; box-shadow:0 8px 24px rgba(59,7,100,0.10); border:1px solid #e9d5ff;">
+                        <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:500px; background:#ffffff; border-radius:12px; border:1px solid #e2e8f0; overflow:hidden;">
                           <tr>
-                            <td style="background:linear-gradient(135deg, #4c1d95 0%%, #6d28d9 100%%); padding:28px 32px; text-align:center;">
-                              <div style="display:inline-block; background:rgba(255,255,255,0.16); color:#ffffff; font-weight:800; font-size:15px; padding:8px 14px; border-radius:10px; letter-spacing:1px;">
-                                EN
-                              </div>
-                              <h1 style="margin:12px 0 4px; color:#ffffff; font-size:21px; font-weight:800; letter-spacing:0.3px;">
+                            <td style="background-color:#4c1d95; padding:22px 28px;">
+                              <div style="color:#ffffff; font-size:18px; font-weight:bold;">
                                 EDU-NEXIS Navigator
-                              </h1>
-                              <p style="margin:0; color:#ddd6fe; font-size:12px;">
-                                AI Multi-Agent Career &amp; Opportunity Discovery Portal
-                              </p>
-                            </td>
-                          </tr>
-                          <tr>
-                            <td style="padding:32px;">
-                              <p style="margin:0 0 12px; color:#1e1b4b; font-size:16px; font-weight:700;">
-                                Hello %s,
-                              </p>
-                              <p style="margin:0 0 22px; color:#475569; font-size:14px; line-height:1.6;">
-                                We received a request to reset the password for your <strong>EDU-NEXIS Navigator</strong> account. Enter the 6-digit One-Time Password (OTP) below to verify your identity:
-                              </p>
-                              <div style="background:#f5f3ff; border:2px dashed #7c3aed; border-radius:12px; padding:18px; text-align:center; margin-bottom:22px;">
-                                <div style="font-size:11px; font-weight:700; letter-spacing:1.4px; color:#6d28d9; text-transform:uppercase; margin-bottom:6px;">
-                                  Your Verification OTP
-                                </div>
-                                <div style="font-size:32px; font-weight:800; letter-spacing:8px; color:#3b0764; font-family:monospace;">
-                                  %s
-                                </div>
                               </div>
-                              <p style="margin:0 0 10px; color:#64748b; font-size:13px; line-height:1.5;">
-                                This OTP is valid for <strong>%d minutes</strong>. For your security, never share this code with anyone.
-                              </p>
-                              <p style="margin:0; color:#94a3b8; font-size:12px;">
-                                If you did not request a password reset, you can safely ignore this email.
-                              </p>
+                              <div style="color:#ddd6fe; font-size:12px; margin-top:4px;">
+                                Account Security &amp; Verification
+                              </div>
                             </td>
                           </tr>
                           <tr>
-                            <td style="background:#faf5ff; padding:16px 32px; border-top:1px solid #f3e8ff; text-align:center;">
-                              <p style="margin:0; color:#6b21a8; font-size:12px; font-weight:600;">
-                                EDU-NEXIS Navigator Security Team
+                            <td style="padding:28px;">
+                              <p style="margin:0 0 14px; font-size:15px; color:#0f172a;">
+                                Hi <strong>%s</strong>,
                               </p>
-                              <p style="margin:4px 0 0; color:#94a3b8; font-size:11px;">
-                                Automated security notification • Do not reply to this email
+                              <p style="margin:0 0 20px; font-size:14px; line-height:1.6; color:#334155;">
+                                We received a password reset request for your EDU-NEXIS Navigator account. Enter the 6-digit verification code below to continue:
+                              </p>
+                              <div style="background-color:#f3e8ff; border:1px solid #d8b4fe; border-radius:10px; padding:16px; text-align:center; margin-bottom:20px;">
+                                <span style="font-size:28px; font-weight:bold; letter-spacing:6px; color:#3b0764; font-family: 'Courier New', monospace;">
+                                  %s
+                                </span>
+                              </div>
+                              <p style="margin:0 0 12px; font-size:13px; line-height:1.5; color:#475569;">
+                                This code is valid for <strong>%d minutes</strong>. For your security, please do not share this code with anyone.
+                              </p>
+                              <p style="margin:0; font-size:13px; line-height:1.5; color:#64748b;">
+                                If you did not request this change, you can ignore this email and your password will remain unchanged.
+                              </p>
+                              <hr style="border:none; border-top:1px solid #e2e8f0; margin:22px 0 16px;" />
+                              <p style="margin:0; font-size:12px; color:#64748b;">
+                                Regards,<br />
+                                <strong>EDU-NEXIS Navigator Team</strong><br />
+                                %s
                               </p>
                             </td>
                           </tr>
@@ -98,9 +108,9 @@ public class EmailService {
                   </table>
                 </body>
                 </html>
-                """.formatted(safeUser, otpCode, expirationMinutes);
+                """.formatted(safeUser, otpCode, expirationMinutes, fromEmail);
 
-            helper.setText(htmlBody, true);
+            helper.setText(plainTextBody, htmlBody);
             javaMailSender.send(mimeMessage);
         } catch (MessagingException | UnsupportedEncodingException e) {
             throw new RuntimeException("Failed to send password reset OTP email: " + e.getMessage(), e);

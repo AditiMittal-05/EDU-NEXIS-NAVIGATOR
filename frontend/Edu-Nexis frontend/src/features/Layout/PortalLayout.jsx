@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import EduNexisLogo from './EduNexisLogo';
 import './PortalTheme.css';
 
 const NAV_ITEMS = [
@@ -106,7 +107,7 @@ export default function PortalLayout() {
           <div>
             <div className="portal-sidebar-top">
               <Link to="/" className="portal-brand">
-                <div className="portal-brand-logo">EN</div>
+                <EduNexisLogo size={42} />
                 {isSidebarOpen && (
                   <div className="portal-brand-text">
                     <h2>EDU-NEXIS</h2>

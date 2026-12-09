@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import EduNexisLogo from '../../layout/EduNexisLogo';
 import './AuthSplitLayout.css';
 
 const ROTATING_WORDS = [
@@ -29,7 +30,7 @@ export default function AuthSplitLayout({ mode = 'login', title, subtitle, child
 
         {/* Top Brand Identity */}
         <div className="auth-left-brand">
-          <div className="auth-left-badge-icon">EN</div>
+          <EduNexisLogo size={44} />
           <div>
             <span className="auth-left-brand-name">EDU-NEXIS</span>
             <span className="auth-left-brand-sub">AI Career &amp; Opportunity Navigator</span>
@@ -39,22 +40,7 @@ export default function AuthSplitLayout({ mode = 'login', title, subtitle, child
         {/* Center Animated Emblem */}
         <div className="auth-center-showcase">
           <div className="auth-emblem-ring">
-            <svg width="86" height="86" viewBox="0 0 100 100" fill="none">
-              {/* Target Shield & Arrow Emblem */}
-              <path
-                d="M22 26 L50 38 L78 26 V54 C78 70 50 82 50 82 C50 82 22 70 22 54 Z"
-                fill="rgba(255,255,255,0.95)"
-              />
-              <circle cx="50" cy="53" r="14" stroke="#4C1D95" strokeWidth="5.5" fill="none" />
-              <circle cx="50" cy="53" r="4.5" fill="#FBBF24" />
-              <path
-                d="M50 53 L84 22 M84 22 L72 22 M84 22 L84 34"
-                stroke="#FBBF24"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <EduNexisLogo size={112} />
           </div>
 
           <h2 className="auth-center-title">
@@ -87,7 +73,7 @@ export default function AuthSplitLayout({ mode = 'login', title, subtitle, child
       <section className="auth-right-panel">
         <div className="auth-right-inner">
           <div className="auth-right-mini-brand">
-            <div className="auth-right-mini-logo">EN</div>
+            <EduNexisLogo showShadow={false} size={36} />
             <span>Edu-Nexis Navigator</span>
           </div>
 

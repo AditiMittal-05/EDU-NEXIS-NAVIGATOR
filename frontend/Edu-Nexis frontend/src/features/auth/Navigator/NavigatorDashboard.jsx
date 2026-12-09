@@ -1,5 +1,6 @@
 ﻿import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import EduNexisLogo from '../../layout/EduNexisLogo';
 import './NavigatorDashboard.css';
 
 const DOMAINS = [
@@ -350,7 +351,7 @@ export default function NavigatorDashboard() {
           <div>
             <div className="sidebar-top-row">
               <div className="sidebar-brand">
-                <div className="brand-logo">EN</div>
+                <EduNexisLogo size={42} />
                 {isSidebarOpen && (
                   <div>
                     <h2>EDU-NEXIS</h2>
