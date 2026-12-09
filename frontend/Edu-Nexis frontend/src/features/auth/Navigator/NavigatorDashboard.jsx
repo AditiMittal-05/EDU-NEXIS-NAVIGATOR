@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+﻿import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import './NavigatorDashboard.css';
 
@@ -12,6 +12,16 @@ const DOMAINS = [
   { id: 'scholarships', name: 'Scholarships & Grants', route: '/scholarships-courses?tab=Scholarship' },
   { id: 'bridging_courses', name: 'Skill Bridging Courses', route: '/scholarships-courses?tab=Course' }
 ];
+
+const SIDEBAR_ITEMS = [
+  { label: 'Dashboard', to: '/', icon: '⚡', active: true },
+  { label: 'Govt. Hub', to: '/government', icon: '🏛️', active: false },
+  { label: 'Private Roles', to: '/private-jobs', icon: '💼', active: false },
+  { label: 'Higher Ed', to: '/higher-education', icon: '🎓', active: false },
+  { label: 'Grants & Courses', to: '/scholarships-courses', icon: '✨', active: false }
+];
+
+const QUICK_SEARCH_TAGS = ['Python', 'ISRO', 'GATE', 'Internship', 'Scholarship', 'React'];
 
 const FALLBACK_PATHWAYS = [
   {
@@ -34,8 +44,13 @@ const PYTHON_API_BASE = import.meta.env.VITE_PYTHON_API_BASE || "http://127.0.0.
 
 export default function NavigatorDashboard() {
   const navigate = useNavigate();
+  const searchRef = useRef(null);
 
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [selectedDomain, setSelectedDomain] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+
   const [profile, setProfile] = useState({
     degree: '',
     cgpa: '',
@@ -63,7 +78,17 @@ export default function NavigatorDashboard() {
   const [agentMessage, setAgentMessage] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Reusable user profile fetch (silent on mount, verbose in modal)
+  // Close search dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (searchRef.current && !searchRef.current.contains(event.target)) {
+        setShowSearchDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   const fetchUserProfile = async (silent = false) => {
     const token = localStorage.getItem('token');
     if (!token) {
@@ -153,7 +178,6 @@ export default function NavigatorDashboard() {
     }
   };
 
-  // Mount effect: Check AI service status & verify authenticated profile
   useEffect(() => {
     let isMounted = true;
 
@@ -259,481 +283,676 @@ export default function NavigatorDashboard() {
 
   const isLoggedIn = Boolean(localStorage.getItem('token'));
   const activeDomainMeta = DOMAINS.find((d) => d.id === selectedDomain);
+  const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  // Filter pathways based on selected domain
+  // Live search matches across all pathways (used by search dropdown)
+  const searchDropdownMatches = normalizedQuery
+    ? pathways.filter((item) => {
+        const haystack = [
+          item.title,
+          item.domain,
+          item.criteria,
+          item.description,
+          ...(item.matched_skills || []),
+          ...(item.missing_skills || [])
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(normalizedQuery);
+      })
+    : pathways.slice(0, 4);
+
+  // Filter main pathway cards by selected domain AND search query
   const displayedPathways = pathways.filter((item) => {
-    if (selectedDomain === 'all') return true;
-    return item.domain_id === selectedDomain;
+    const matchesDomain = selectedDomain === 'all' || item.domain_id === selectedDomain;
+    if (!matchesDomain) return false;
+    if (!normalizedQuery) return true;
+
+    const haystack = [
+      item.title,
+      item.domain,
+      item.criteria,
+      item.description,
+      ...(item.matched_skills || []),
+      ...(item.missing_skills || [])
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+
+    return haystack.includes(normalizedQuery);
   });
 
   return (
     <div className="navigator-wrapper">
-      <div className="navigator-container">
-        {/* Consistent Portal Navigation Bar */}
-        <nav className="sub-navbar">
-          <span className="nav-brand-title">EDU-NEXIS Opportunity Navigator</span>
-          <div className="nav-links">
-            <Link to="/" className="nav-item active">Dashboard</Link>
-            <Link to="/government" className="nav-item">Govt. Hub</Link>
-            <Link to="/private-jobs" className="nav-item">Private Roles</Link>
-            <Link to="/higher-education" className="nav-item">Higher Ed</Link>
-            <Link to="/scholarships-courses" className="nav-item">Grants & Courses</Link>
-          </div>
-        </nav>
+      <div className="app-shell">
+        {/* Left-Hand Side Menu Bar (Openable & Collapsible) */}
+        <aside className={`left-sidebar ${isSidebarOpen ? '' : 'collapsed'}`}>
+          <div>
+            <div className="sidebar-top-row">
+              <div className="sidebar-brand">
+                <div className="brand-logo">EN</div>
+                {isSidebarOpen && (
+                  <div>
+                    <h2>EDU-NEXIS</h2>
+                    <span>Opportunity Navigator</span>
+                  </div>
+                )}
+              </div>
 
-        <header className="nav-header">
-          <div className="brand-box">
-            <div className="brand-logo">EN</div>
-            <div>
-              <h1>EDU-NEXIS Navigator</h1>
-              <p>AI Multi-Agent Career & Opportunity Discovery</p>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-            <div className="status-pill">
-              <span className="status-dot"></span> {aiStatus}
               <button
                 type="button"
-                onClick={handleRunDiscoveryAgent}
-                disabled={syncingAgent}
-                style={{
-                  marginLeft: '10px',
-                  padding: '5px 12px',
-                  borderRadius: '999px',
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                  background: 'rgba(56, 189, 248, 0.15)',
-                  color: '#38bdf8',
-                  border: '1px solid #0284c7',
-                  cursor: 'pointer'
-                }}
+                className="sidebar-toggle-btn"
+                onClick={() => setIsSidebarOpen((prev) => !prev)}
+                title={isSidebarOpen ? 'Collapse Sidebar' : 'Expand Sidebar'}
+                aria-label={isSidebarOpen ? 'Collapse Sidebar' : 'Expand Sidebar'}
               >
-                {syncingAgent ? 'Syncing Agent...' : 'Sync AI Discovery Agent'}
+                {isSidebarOpen ? '«' : '☰'}
               </button>
-              {agentMessage && (
-                <span style={{ marginLeft: '10px', fontSize: '0.8rem', color: '#a5b4fc' }}>
-                  {agentMessage}
-                </span>
-              )}
             </div>
 
-            {/* Citizen Profile Trigger Button */}
-            <button
-              type="button"
-              onClick={handleOpenProfile}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '6px 14px',
-                borderRadius: '999px',
-                background: 'rgba(20, 184, 166, 0.15)',
-                border: '1px solid rgba(20, 184, 166, 0.45)',
-                color: '#5eead4',
-                fontSize: '0.85rem',
-                fontWeight: 600,
-                cursor: 'pointer'
-              }}
-            >
-              <span
-                style={{
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '50%',
-                  background: '#0d9488',
-                  color: '#ffffff',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '0.75rem',
-                  fontWeight: 700
-                }}
-              >
-                {(userAccount.username || 'G').charAt(0).toUpperCase()}
-              </span>
-              <span>{isLoggedIn ? userAccount.username : 'Profile'}</span>
-            </button>
-          </div>
-        </header>
-
-        {/* User Profile Modal */}
-        {showProfileModal && (
-          <div
-            onClick={() => setShowProfileModal(false)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              backgroundColor: 'rgba(2, 6, 23, 0.75)',
-              backdropFilter: 'blur(4px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 1000,
-              padding: '16px'
-            }}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                width: '100%',
-                maxWidth: '420px',
-                backgroundColor: '#0f172a',
-                border: '1px solid #1e293b',
-                borderRadius: '16px',
-                padding: '24px',
-                color: '#f8fafc',
-                boxShadow: '0 20px 40px rgba(0,0,0,0.5)'
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
-                <div>
-                  <span style={{ fontSize: '0.7rem', letterSpacing: '0.08em', color: '#2dd4bf', fontWeight: 700 }}>
-                    VERIFIED CITIZEN REGISTRY
-                  </span>
-                  <h3 style={{ margin: '4px 0 0', fontSize: '1.2rem' }}>User Profile</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowProfileModal(false)}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: '#94a3b8',
-                    fontSize: '1.25rem',
-                    cursor: 'pointer'
-                  }}
+            {isSidebarOpen && <div className="sidebar-section-label">Navigation Menu</div>}
+            <nav className="sidebar-nav">
+              {SIDEBAR_ITEMS.map((nav) => (
+                <Link
+                  key={nav.to}
+                  to={nav.to}
+                  title={nav.label}
+                  className={`sidebar-link ${nav.active ? 'active' : ''}`}
                 >
-                  ✕
-                </button>
-              </div>
+                  <span className="sidebar-icon">{nav.icon}</span>
+                  {isSidebarOpen && <span>{nav.label}</span>}
+                </Link>
+              ))}
+            </nav>
 
-              {loadingProfile ? (
-                <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>Fetching profile from UserService...</p>
-              ) : profileError ? (
-                <div style={{ marginBottom: '16px' }}>
-                  <p style={{ color: '#f87171', fontSize: '0.88rem', marginBottom: '14px' }}>{profileError}</p>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/login')}
-                    style={{
-                      width: '100%',
-                      padding: '10px',
-                      borderRadius: '8px',
-                      background: '#0d9488',
-                      color: '#fff',
-                      fontWeight: 600,
-                      border: 'none',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Sign In to Account
-                  </button>
-                </div>
-              ) : (
-                <div>
-                  <div
-                    style={{
-                      backgroundColor: '#1e293b',
-                      borderRadius: '12px',
-                      padding: '16px',
-                      marginBottom: '18px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '12px'
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>USERNAME</div>
-                      <div style={{ fontSize: '0.98rem', fontWeight: 600, color: '#f1f5f9', marginTop: '2px' }}>
-                        {userAccount.username}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>EMAIL ADDRESS</div>
-                      <div style={{ fontSize: '0.95rem', color: '#38bdf8', marginTop: '2px' }}>
-                        {userAccount.email || 'Not available'}
-                      </div>
-                    </div>
-
-                    {userAccount.last_login_at && (
-                      <div>
-                        <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>LAST AUTHENTICATED</div>
-                        <div style={{ fontSize: '0.82rem', color: '#cbd5e1', marginTop: '2px' }}>
-                          {new Date(userAccount.last_login_at).toLocaleString()}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ display: 'flex', gap: '10px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setShowProfileModal(false)}
-                      style={{
-                        flex: 1,
-                        padding: '10px',
-                        borderRadius: '8px',
-                        background: '#1e293b',
-                        color: '#e2e8f0',
-                        fontWeight: 600,
-                        border: '1px solid #334155',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Close
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowProfileModal(false);
-                        navigate('/logout');
-                      }}
-                      style={{
-                        flex: 1,
-                        padding: '10px',
-                        borderRadius: '8px',
-                        background: 'rgba(239, 68, 68, 0.16)',
-                        color: '#f87171',
-                        fontWeight: 600,
-                        border: '1px solid rgba(239, 68, 68, 0.4)',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Sign Out
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        <div className="dashboard-grid">
-          <aside className="intake-panel">
-            <h2>Student Profile Intake</h2>
-            <p className="panel-subtitle">
-              Provide your credentials to map against all 7 opportunity streams.
-            </p>
-
-            <form onSubmit={handleRunNavigator} className="intake-form">
-              <div className="form-group">
-                <label>DEGREE & MAJOR</label>
-                <input
-                  type="text"
-                  name="degree"
-                  placeholder="e.g. B.Tech Computer Science"
-                  value={profile.degree}
-                  onChange={handleInputChange}
-                />
-              </div>
-
-              <div className="form-row">
-                <div className="form-group">
-                  <label>CGPA / PERCENTAGE</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    name="cgpa"
-                    placeholder="e.g. 8.5"
-                    value={profile.cgpa}
-                    onChange={handleInputChange}
-                  />
-                </div>
-                <div className="form-group">
-                  <label>AGE</label>
-                  <input
-                    type="number"
-                    name="age"
-                    placeholder="e.g. 21"
-                    value={profile.age}
-                    onChange={handleInputChange}
-                  />
-                </div>
-              </div>
-
-              <div className="form-group">
-                <label>SKILLS (COMMA-SEPARATED)</label>
-                <input
-                  type="text"
-                  name="skills"
-                  placeholder="e.g. Python, SQL, React"
-                  value={profile.skills}
-                  onChange={handleInputChange}
-                />
-              </div>
-
-              <div className="form-group">
-                <label>CAREER GOAL / TARGET</label>
-                <textarea
-                  name="goal"
-                  rows="3"
-                  placeholder="e.g. Software engineer or technical research officer"
-                  value={profile.goal}
-                  onChange={handleInputChange}
-                />
-              </div>
-
-              <button type="submit" className="run-btn" disabled={loading}>
-                {loading ? 'Analyzing Profile...' : 'Run Opportunity Navigator'}
-              </button>
-            </form>
-
-            {overallSkillGaps.length > 0 && (
-              <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #1e293b' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', marginBottom: '8px' }}>
-                  TOP DETECTED SKILL GAPS
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {overallSkillGaps.map((gap) => (
-                    <span
-                      key={gap}
-                      style={{
-                        fontSize: '0.75rem',
-                        padding: '3px 9px',
-                        borderRadius: '999px',
-                        backgroundColor: 'rgba(245, 158, 11, 0.14)',
-                        color: '#fbbf24',
-                        border: '1px solid rgba(245, 158, 11, 0.3)'
-                      }}
-                    >
-                      + {gap}
-                    </span>
-                  ))}
-                </div>
+            {isSidebarOpen && (
+              <div className="sidebar-section-label" style={{ marginTop: '24px' }}>
+                Quick Stream Filter
               </div>
             )}
-          </aside>
-
-          <main className="results-panel">
-            {/* Opportunity Stream Filter Pills */}
-            <div className="domain-bar">
-              {DOMAINS.map((domain) => (
+            <div className="sidebar-nav" style={{ marginTop: isSidebarOpen ? '0' : '16px' }}>
+              {DOMAINS.slice(0, 5).map((d) => (
                 <button
-                  key={domain.id}
+                  key={d.id}
                   type="button"
-                  className={`domain-pill ${selectedDomain === domain.id ? 'active' : ''}`}
-                  onClick={() => handleDomainFilter(domain.id)}
+                  title={d.name}
+                  onClick={() => handleDomainFilter(d.id)}
+                  className={`sidebar-link ${selectedDomain === d.id ? 'active' : ''}`}
+                  style={{
+                    background: selectedDomain === d.id ? undefined : 'transparent',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    fontFamily: 'inherit'
+                  }}
                 >
-                  {domain.name}
+                  <span className="sidebar-icon">◈</span>
+                  {isSidebarOpen && <span>{d.name}</span>}
                 </button>
               ))}
             </div>
+          </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                <h2 className="section-title" style={{ margin: 0 }}>
-                  Top AI-Matched Pathways ({displayedPathways.length})
-                </h2>
-                {selectedDomain !== 'all' && activeDomainMeta?.route && (
-                  <button
-                    type="button"
-                    className="view-hub-link"
-                    onClick={() => navigate(activeDomainMeta.route)}
-                  >
-                    Open {activeDomainMeta.name} Portal &rarr;
-                  </button>
-                )}
-              </div>
-              {errorMsg && (
-                <span style={{ fontSize: '0.8rem', color: '#f87171' }}>{errorMsg}</span>
+          <div className="sidebar-footer">
+            <button
+              type="button"
+              onClick={handleOpenProfile}
+              title={isLoggedIn ? userAccount.username : 'Guest Profile'}
+              className="sidebar-profile-btn"
+            >
+              <span className="avatar-circle">
+                {(userAccount.username || 'G').charAt(0).toUpperCase()}
+              </span>
+              {isSidebarOpen && (
+                <div style={{ textAlign: 'left', overflow: 'hidden' }}>
+                  <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {isLoggedIn ? userAccount.username : 'Guest Profile'}
+                  </div>
+                  <div style={{ fontSize: '0.7rem', color: '#c4b5fd', fontWeight: 500 }}>
+                    View Registry &amp; Account
+                  </div>
+                </div>
               )}
+            </button>
+          </div>
+        </aside>
+
+        {/* Main Workspace */}
+        <div className="navigator-main">
+          <header className="top-header-bar">
+            <div className="header-left-group">
+              <button
+                type="button"
+                className="sidebar-toggle-btn"
+                onClick={() => setIsSidebarOpen((prev) => !prev)}
+                title={isSidebarOpen ? 'Close Menu Bar' : 'Open Menu Bar'}
+              >
+                ☰
+              </button>
+              <div className="header-title-block">
+                <h1>EDU-NEXIS Navigator</h1>
+                <p>AI Multi-Agent Career &amp; Opportunity Discovery</p>
+              </div>
             </div>
 
-            <div className="pathway-list">
-              {displayedPathways.length === 0 ? (
-                <div
-                  style={{
-                    padding: '36px 20px',
-                    textAlign: 'center',
-                    color: '#94a3b8',
-                    backgroundColor: 'var(--bg-card)',
-                    borderRadius: '14px',
-                    border: '1px solid var(--border-card)'
-                  }}
+            <div className="top-right-controls">
+              <div className="status-pill">
+                <span className="status-dot"></span>
+                <span>{aiStatus}</span>
+                <button
+                  type="button"
+                  onClick={handleRunDiscoveryAgent}
+                  disabled={syncingAgent}
+                  className="sync-agent-btn"
                 >
-                  <p style={{ margin: '0 0 12px 0', fontSize: '0.92rem' }}>
-                    No opportunities match &quot;{activeDomainMeta?.name}&quot; in your current results.
-                  </p>
+                  {syncingAgent ? 'Syncing...' : 'Sync AI Agent'}
+                </button>
+              </div>
+
+              {/* Search Bar with Live Dropdown on Top-Right Corner */}
+              <div className="top-search-wrapper" ref={searchRef}>
+                <div className="top-search-box">
+                  <span className="top-search-icon">🔍</span>
+                  <input
+                    type="text"
+                    className="top-search-input"
+                    placeholder="Search roles, exams, skills..."
+                    value={searchQuery}
+                    onFocus={() => setShowSearchDropdown(true)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setShowSearchDropdown(true);
+                    }}
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      className="top-search-clear"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setShowSearchDropdown(false);
+                      }}
+                      title="Clear search"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+
+                {showSearchDropdown && (
+                  <div className="search-dropdown-menu">
+                    <div className="search-dropdown-header">
+                      <span>Quick Keywords</span>
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: '#f0abfc',
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="search-quick-chips" style={{ marginBottom: '10px' }}>
+                      {QUICK_SEARCH_TAGS.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          className="search-chip"
+                          onClick={() => setSearchQuery(tag)}
+                        >
+                          {tag}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="search-dropdown-header">
+                      <span>
+                        {normalizedQuery
+                          ? `Matching Opportunities (${searchDropdownMatches.length})`
+                          : 'Suggested Pathways'}
+                      </span>
+                    </div>
+
+                    <div className="search-dropdown-list">
+                      {searchDropdownMatches.length === 0 ? (
+                        <div style={{ padding: '12px', fontSize: '0.8rem', color: '#c4b5fd', textAlign: 'center' }}>
+                          No pathways found for &quot;{searchQuery}&quot;
+                        </div>
+                      ) : (
+                        searchDropdownMatches.slice(0, 5).map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="search-dropdown-item"
+                            onClick={() => {
+                              setShowSearchDropdown(false);
+                              if (item.route) navigate(item.route);
+                            }}
+                          >
+                            <div className="search-item-top">
+                              <span className="search-item-domain">{item.domain}</span>
+                              <span className="search-item-score">{item.matchScore}</span>
+                            </div>
+                            <div className="search-item-title">{item.title}</div>
+                            <div className="search-item-sub">{item.criteria}</div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </header>
+
+          {agentMessage && (
+            <div
+              style={{
+                marginBottom: '18px',
+                padding: '10px 14px',
+                borderRadius: '10px',
+                background: 'rgba(168, 85, 247, 0.16)',
+                border: '1px solid rgba(192, 132, 252, 0.4)',
+                color: '#f3e8ff',
+                fontSize: '0.84rem'
+              }}
+            >
+              {agentMessage}
+            </div>
+          )}
+
+          {/* User Profile Modal */}
+          {showProfileModal && (
+            <div
+              onClick={() => setShowProfileModal(false)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                backgroundColor: 'rgba(9, 5, 23, 0.78)',
+                backdropFilter: 'blur(6px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 1000,
+                padding: '16px'
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  width: '100%',
+                  maxWidth: '420px',
+                  background: 'linear-gradient(160deg, #1e1042 0%, #110829 100%)',
+                  border: '1px solid rgba(192, 132, 252, 0.4)',
+                  borderRadius: '18px',
+                  padding: '24px',
+                  color: '#faf5ff',
+                  boxShadow: '0 20px 44px rgba(0, 0, 0, 0.65)'
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
+                  <div>
+                    <span style={{ fontSize: '0.7rem', letterSpacing: '0.08em', color: '#e879f9', fontWeight: 700 }}>
+                      VERIFIED CITIZEN REGISTRY
+                    </span>
+                    <h3 style={{ margin: '4px 0 0', fontSize: '1.2rem' }}>User Profile</h3>
+                  </div>
                   <button
                     type="button"
-                    className="view-hub-link"
-                    onClick={() => setSelectedDomain('all')}
+                    onClick={() => setShowProfileModal(false)}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#c4b5fd',
+                      fontSize: '1.25rem',
+                      cursor: 'pointer'
+                    }}
                   >
-                    View All Opportunity Streams
+                    ✕
                   </button>
                 </div>
-              ) : (
-                displayedPathways.map((item) => (
-                  <div key={item.id} className="pathway-card">
-                    <div className="pathway-top">
-                      <span className="pathway-domain">{item.domain}</span>
-                      <span className="pathway-match">{item.matchScore}</span>
-                    </div>
-                    <h3>{item.title}</h3>
-                    <p className="pathway-criteria">
-                      <strong>Criteria:</strong> {item.criteria}
-                    </p>
-                    <p className="pathway-desc">{item.description}</p>
 
-                    {/* Matched & Missing Skills Badges */}
-                    {((item.matched_skills && item.matched_skills.length > 0) ||
-                      (item.missing_skills && item.missing_skills.length > 0)) && (
-                      <div className="pathway-skills-block">
-                        {item.matched_skills && item.matched_skills.length > 0 && (
-                          <div className="skills-group">
-                            <span className="skills-label">Matched:</span>
-                            {item.matched_skills.map((skill) => (
-                              <span key={skill} className="skill-tag-matched">
-                                ✓ {skill}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                        {item.missing_skills && item.missing_skills.length > 0 && (
-                          <div className="skills-group">
-                            <span className="skills-label">Bridge Gap:</span>
-                            {item.missing_skills.map((gap) => (
-                              <span key={gap} className="skill-tag-missing">
-                                + {gap}
-                              </span>
-                            ))}
-                          </div>
-                        )}
+                {loadingProfile ? (
+                  <p style={{ color: '#c4b5fd', fontSize: '0.9rem' }}>Fetching profile from UserService...</p>
+                ) : profileError ? (
+                  <div style={{ marginBottom: '16px' }}>
+                    <p style={{ color: '#f87171', fontSize: '0.88rem', marginBottom: '14px' }}>{profileError}</p>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/login')}
+                      style={{
+                        width: '100%',
+                        padding: '10px',
+                        borderRadius: '10px',
+                        background: 'linear-gradient(135deg, #9333ea, #6366f1)',
+                        color: '#fff',
+                        fontWeight: 600,
+                        border: 'none',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Sign In to Account
+                    </button>
+                  </div>
+                ) : (
+                  <div>
+                    <div
+                      style={{
+                        backgroundColor: 'rgba(15, 8, 36, 0.8)',
+                        border: '1px solid rgba(168, 85, 247, 0.25)',
+                        borderRadius: '12px',
+                        padding: '16px',
+                        marginBottom: '18px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '12px'
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: '0.72rem', color: '#c4b5fd', fontWeight: 600 }}>USERNAME</div>
+                        <div style={{ fontSize: '0.98rem', fontWeight: 600, color: '#faf5ff', marginTop: '2px' }}>
+                          {userAccount.username}
+                        </div>
                       </div>
-                    )}
 
-                    {item.ai_roadmap_tip && (
-                      <p
-                        style={{
-                          fontSize: '0.8rem',
-                          color: '#38bdf8',
-                          backgroundColor: 'rgba(56, 189, 248, 0.08)',
-                          padding: '8px 12px',
-                          borderRadius: '8px',
-                          marginBottom: '14px'
-                        }}
-                      >
-                        <strong>AI Guidance:</strong> {item.ai_roadmap_tip}
-                      </p>
-                    )}
+                      <div>
+                        <div style={{ fontSize: '0.72rem', color: '#c4b5fd', fontWeight: 600 }}>EMAIL ADDRESS</div>
+                        <div style={{ fontSize: '0.95rem', color: '#e879f9', marginTop: '2px' }}>
+                          {userAccount.email || 'Not available'}
+                        </div>
+                      </div>
 
-                    <div className="pathway-footer">
-                      <span className="pathway-deadline">{item.deadline}</span>
+                      {userAccount.last_login_at && (
+                        <div>
+                          <div style={{ fontSize: '0.72rem', color: '#c4b5fd', fontWeight: 600 }}>LAST AUTHENTICATED</div>
+                          <div style={{ fontSize: '0.82rem', color: '#e9d5ff', marginTop: '2px' }}>
+                            {new Date(userAccount.last_login_at).toLocaleString()}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '10px' }}>
                       <button
                         type="button"
-                        className="explore-link"
-                        onClick={() => navigate(item.route)}
+                        onClick={() => setShowProfileModal(false)}
+                        style={{
+                          flex: 1,
+                          padding: '10px',
+                          borderRadius: '10px',
+                          background: 'rgba(168, 85, 247, 0.16)',
+                          color: '#f3e8ff',
+                          fontWeight: 600,
+                          border: '1px solid rgba(168, 85, 247, 0.35)',
+                          cursor: 'pointer'
+                        }}
                       >
-                        Explore Pathway -&gt;
+                        Close
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowProfileModal(false);
+                          navigate('/logout');
+                        }}
+                        style={{
+                          flex: 1,
+                          padding: '10px',
+                          borderRadius: '10px',
+                          background: 'rgba(239, 68, 68, 0.18)',
+                          color: '#fca5a5',
+                          fontWeight: 600,
+                          border: '1px solid rgba(239, 68, 68, 0.45)',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Sign Out
                       </button>
                     </div>
                   </div>
-                ))
-              )}
+                )}
+              </div>
             </div>
-          </main>
+          )}
+
+          <div className="dashboard-grid">
+            <aside className="intake-panel">
+              <h2>Student Profile Intake</h2>
+              <p className="panel-subtitle">
+                Provide your credentials to map against all 7 opportunity streams.
+              </p>
+
+              <form onSubmit={handleRunNavigator} className="intake-form">
+                <div className="form-group">
+                  <label>DEGREE &amp; MAJOR</label>
+                  <input
+                    type="text"
+                    name="degree"
+                    placeholder="e.g. B.Tech Computer Science"
+                    value={profile.degree}
+                    onChange={handleInputChange}
+                  />
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>CGPA / PERCENTAGE</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      name="cgpa"
+                      placeholder="e.g. 8.5"
+                      value={profile.cgpa}
+                      onChange={handleInputChange}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>AGE</label>
+                    <input
+                      type="number"
+                      name="age"
+                      placeholder="e.g. 21"
+                      value={profile.age}
+                      onChange={handleInputChange}
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label>SKILLS (COMMA-SEPARATED)</label>
+                  <input
+                    type="text"
+                    name="skills"
+                    placeholder="e.g. Python, SQL, React"
+                    value={profile.skills}
+                    onChange={handleInputChange}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>CAREER GOAL / TARGET</label>
+                  <textarea
+                    name="goal"
+                    rows="3"
+                    placeholder="e.g. Software engineer or technical research officer"
+                    value={profile.goal}
+                    onChange={handleInputChange}
+                  />
+                </div>
+
+                <button type="submit" className="run-btn" disabled={loading}>
+                  {loading ? 'Analyzing Profile...' : 'Run Opportunity Navigator'}
+                </button>
+              </form>
+
+              {overallSkillGaps.length > 0 && (
+                <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid rgba(168, 85, 247, 0.22)' }}>
+                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#d8b4fe', marginBottom: '8px' }}>
+                    TOP DETECTED SKILL GAPS
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {overallSkillGaps.map((gap) => (
+                      <span
+                        key={gap}
+                        style={{
+                          fontSize: '0.75rem',
+                          padding: '3px 9px',
+                          borderRadius: '999px',
+                          backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                          color: '#fbbf24',
+                          border: '1px solid rgba(245, 158, 11, 0.3)'
+                        }}
+                      >
+                        + {gap}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </aside>
+
+            <main className="results-panel">
+              {/* Opportunity Stream Filter Pills */}
+              <div className="domain-bar">
+                {DOMAINS.map((domain) => (
+                  <button
+                    key={domain.id}
+                    type="button"
+                    className={`domain-pill ${selectedDomain === domain.id ? 'active' : ''}`}
+                    onClick={() => handleDomainFilter(domain.id)}
+                  >
+                    {domain.name}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <h2 className="section-title">
+                    Top AI-Matched Pathways ({displayedPathways.length})
+                  </h2>
+                  {selectedDomain !== 'all' && activeDomainMeta?.route && (
+                    <button
+                      type="button"
+                      className="view-hub-link"
+                      onClick={() => navigate(activeDomainMeta.route)}
+                    >
+                      Open {activeDomainMeta.name} Portal &rarr;
+                    </button>
+                  )}
+                </div>
+                {errorMsg && (
+                  <span style={{ fontSize: '0.8rem', color: '#f87171' }}>{errorMsg}</span>
+                )}
+              </div>
+
+              <div className="pathway-list">
+                {displayedPathways.length === 0 ? (
+                  <div
+                    style={{
+                      padding: '36px 20px',
+                      textAlign: 'center',
+                      color: '#c4b5fd',
+                      backgroundColor: 'var(--bg-card)',
+                      borderRadius: '16px',
+                      border: '1px solid var(--border-card)'
+                    }}
+                  >
+                    <p style={{ margin: '0 0 12px 0', fontSize: '0.92rem' }}>
+                      No opportunities match your current filter or search query.
+                    </p>
+                    <button
+                      type="button"
+                      className="view-hub-link"
+                      onClick={() => {
+                        setSelectedDomain('all');
+                        setSearchQuery('');
+                      }}
+                    >
+                      Reset Filters &amp; Search
+                    </button>
+                  </div>
+                ) : (
+                  displayedPathways.map((item) => (
+                    <div key={item.id} className="pathway-card">
+                      <div className="pathway-top">
+                        <span className="pathway-domain">{item.domain}</span>
+                        <span className="pathway-match">{item.matchScore}</span>
+                      </div>
+                      <h3>{item.title}</h3>
+                      <p className="pathway-criteria">
+                        <strong>Criteria:</strong> {item.criteria}
+                      </p>
+                      <p className="pathway-desc">{item.description}</p>
+
+                      {((item.matched_skills && item.matched_skills.length > 0) ||
+                        (item.missing_skills && item.missing_skills.length > 0)) && (
+                        <div className="pathway-skills-block">
+                          {item.matched_skills && item.matched_skills.length > 0 && (
+                            <div className="skills-group">
+                              <span className="skills-label">Matched:</span>
+                              {item.matched_skills.map((skill) => (
+                                <span key={skill} className="skill-tag-matched">
+                                  ✓ {skill}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {item.missing_skills && item.missing_skills.length > 0 && (
+                            <div className="skills-group">
+                              <span className="skills-label">Bridge Gap:</span>
+                              {item.missing_skills.map((gap) => (
+                                <span key={gap} className="skill-tag-missing">
+                                  + {gap}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {item.ai_roadmap_tip && (
+                        <p
+                          style={{
+                            fontSize: '0.8rem',
+                            color: '#e9d5ff',
+                            backgroundColor: 'rgba(168, 85, 247, 0.14)',
+                            border: '1px solid rgba(192, 132, 252, 0.25)',
+                            padding: '8px 12px',
+                            borderRadius: '8px',
+                            marginBottom: '14px'
+                          }}
+                        >
+                          <strong>AI Guidance:</strong> {item.ai_roadmap_tip}
+                        </p>
+                      )}
+
+                      <div className="pathway-footer">
+                        <span className="pathway-deadline">{item.deadline}</span>
+                        <button
+                          type="button"
+                          className="explore-link"
+                          onClick={() => navigate(item.route)}
+                        >
+                          Explore Pathway &rarr;
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </main>
+          </div>
         </div>
       </div>
     </div>

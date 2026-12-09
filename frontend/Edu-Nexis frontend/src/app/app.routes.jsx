@@ -1,5 +1,5 @@
 import { createBrowserRouter } from 'react-router-dom';
-import NavigatorDashboard from "../features/auth/Navigator/NavigatorDashboard"; // keep your existing imports
+import NavigatorDashboard from "../features/auth/Navigator/NavigatorDashboard";
 import GovtExplorer from '../features/government/GovtExplorer';
 import PrivateExplorer from '../features/private-jobs/PrivateExplorer';
 import HigherEdExplorer from '../features/higher-ed/HigherEdExplorer';
@@ -10,6 +10,7 @@ import Logout from '../features/auth/pages/Logout';
 import ForgotPassword from '../features/auth/pages/ForgotPassword';
 import ResetPassword from '../features/auth/pages/ResetPassword';
 import { ProtectedRoute, PublicOnlyRoute } from '../features/auth/components/ProtectedRoute';
+import PortalLayout from '../features/layout/PortalLayout';
 
 export const routes = createBrowserRouter([
   // Public-Only Auth Routes (redirects to "/" if already logged in)
@@ -54,20 +55,25 @@ export const routes = createBrowserRouter([
         element: <NavigatorDashboard />,
       },
       {
-        path: '/government',
-        element: <GovtExplorer />,
-      },
-      {
-        path: '/private-jobs',
-        element: <PrivateExplorer />,
-      },
-      {
-        path: '/higher-education',
-        element: <HigherEdExplorer />,
-      },
-      {
-        path: '/scholarships-courses',
-        element: <ScholarshipsCoursesExplorer />,
+        element: <PortalLayout />,
+        children: [
+          {
+            path: '/government',
+            element: <GovtExplorer />,
+          },
+          {
+            path: '/private-jobs',
+            element: <PrivateExplorer />,
+          },
+          {
+            path: '/higher-education',
+            element: <HigherEdExplorer />,
+          },
+          {
+            path: '/scholarships-courses',
+            element: <ScholarshipsCoursesExplorer />,
+          },
+        ],
       },
     ],
   },
