@@ -23,14 +23,19 @@ export default function ResetPassword() {
     { label: 'Passwords match', valid: newPassword.length > 0 && newPassword === confirmPassword },
   ];
 
+  const handleOtpChange = (e) => {
+    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 6);
+    setToken(digitsOnly);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
     setSuccessMessage('');
 
-    const cleanToken = token.trim();
-    if (!cleanToken) {
-      setErrorMessage('Please enter the reset token sent to your email.');
+    const cleanOtp = token.trim();
+    if (cleanOtp.length !== 6) {
+      setErrorMessage('Please enter the 6-digit OTP sent to your email.');
       return;
     }
 
@@ -53,7 +58,7 @@ export default function ResetPassword() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          token: cleanToken,
+          token: cleanOtp,
           newPassword,
         }),
       });
@@ -70,7 +75,7 @@ export default function ResetPassword() {
       }, 1500);
     } catch (err) {
       setErrorMessage(
-        err?.message || 'Failed to reset password. Your token may have expired.'
+        err?.message || 'Failed to reset password. Your OTP may have expired.'
       );
     } finally {
       setIsSubmitting(false);
@@ -81,7 +86,7 @@ export default function ResetPassword() {
     <AuthSplitLayout
       mode="login"
       title="Reset Password"
-      subtitle="Paste the reset token from your email and choose a strong new password."
+      subtitle="Enter the 6-digit verification OTP sent to your email and set a new password."
     >
       {errorMessage && (
         <div role="alert" className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
@@ -99,21 +104,23 @@ export default function ResetPassword() {
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label htmlFor="token" className="text-xs font-bold uppercase tracking-wider text-slate-700">
-              Reset Token <span className="text-red-500">*</span>
+              6-Digit Verification OTP <span className="text-red-500">*</span>
             </label>
             <Link to="/forgot-password" className="text-xs text-purple-700 font-semibold hover:underline">
-              Need a new token?
+              Resend OTP?
             </Link>
           </div>
           <input
             id="token"
             name="token"
             type="text"
+            inputMode="numeric"
+            maxLength={6}
             required
             value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="Paste token from your email"
-            className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-slate-900 placeholder-slate-400 text-sm font-mono focus:outline-none focus:border-purple-700 focus:ring-2 focus:ring-purple-600/20 transition"
+            onChange={handleOtpChange}
+            placeholder="• • • • • •"
+            className="w-full h-12 px-4 rounded-xl border border-slate-300 bg-purple-50/40 text-slate-900 placeholder-slate-400 text-xl font-bold font-mono tracking-[0.55em] text-center focus:outline-none focus:border-purple-700 focus:ring-2 focus:ring-purple-600/20 transition"
           />
         </div>
 
@@ -178,7 +185,7 @@ export default function ResetPassword() {
           disabled={isSubmitting}
           className="auth-purple-submit"
         >
-          {isSubmitting ? 'Updating Password...' : 'Update Password →'}
+          {isSubmitting ? 'Verifying OTP & Updating...' : 'Verify OTP & Update Password →'}
         </button>
 
         <p className="text-center text-xs text-slate-500 pt-2">

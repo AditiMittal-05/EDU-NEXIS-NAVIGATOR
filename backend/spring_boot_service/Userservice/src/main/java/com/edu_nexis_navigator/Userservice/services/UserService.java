@@ -19,13 +19,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
-import java.util.UUID;
 
 @Service
 public class UserService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -116,6 +118,11 @@ public class UserService {
                 .orElseThrow(() -> new UserNotFoundException("User not found with id: " + id));
     }
 
+    private String generateSixDigitOtp() {
+        int code = 100000 + SECURE_RANDOM.nextInt(900000);
+        return String.valueOf(code);
+    }
+
     @Transactional
     public MessageResponse requestPasswordReset(ForgotPasswordRequest request) {
         UserEntity user = userRepository.findByEmail(request.email())
@@ -123,33 +130,33 @@ public class UserService {
 
         tokenRepository.deleteByUser(user);
 
-        String rawToken = UUID.randomUUID().toString();
+        String otpCode = generateSixDigitOtp();
         Instant expiryTime = Instant.now().plus(expirationMinutes, ChronoUnit.MINUTES);
 
         PasswordResetTokenEntity resetToken = new PasswordResetTokenEntity(
-                rawToken,
+                otpCode,
                 user,
                 expiryTime,
                 false
         );
         tokenRepository.save(resetToken);
 
-        emailService.sendPasswordResetEmail(user.getEmail(), rawToken, expirationMinutes);
+        emailService.sendPasswordResetEmail(user.getEmail(), user.getUsername(), otpCode, expirationMinutes);
 
-        return new MessageResponse("Password reset email sent. Valid for " + expirationMinutes + " minutes.");
+        return new MessageResponse("6-digit verification OTP sent to your email. Valid for " + expirationMinutes + " minutes.");
     }
 
     @Transactional
     public MessageResponse resetPassword(ResetPasswordRequest request) {
-        PasswordResetTokenEntity resetToken = tokenRepository.findByToken(request.token())
-                .orElseThrow(() -> new RuntimeException("Invalid password reset token"));
+        PasswordResetTokenEntity resetToken = tokenRepository.findByToken(request.token().trim())
+                .orElseThrow(() -> new RuntimeException("Invalid 6-digit OTP code"));
 
         if (resetToken.isUsed()) {
-            throw new RuntimeException("This reset token has already been used");
+            throw new RuntimeException("This OTP code has already been used");
         }
 
         if (resetToken.isExpired()) {
-            throw new RuntimeException("Reset token has expired. Please request a new one.");
+            throw new RuntimeException("OTP code has expired. Please request a new one.");
         }
 
         UserEntity user = resetToken.getUser();

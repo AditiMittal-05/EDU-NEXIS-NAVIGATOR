@@ -59,10 +59,10 @@ export default function NavigatorDashboard() {
     goal: ''
   });
 
-  // Account Profile State
+  // Account Profile State (initialized from localStorage for instant 0ms modal open)
   const [userAccount, setUserAccount] = useState({
     username: localStorage.getItem('username') || 'Guest Citizen',
-    email: '',
+    email: localStorage.getItem('user_email') || '',
     registered_at: '',
     last_login_at: ''
   });
@@ -96,10 +96,11 @@ export default function NavigatorDashboard() {
       return;
     }
 
-    if (!silent) {
+    const hasCachedData = Boolean(userAccount.username && userAccount.username !== 'Guest Citizen');
+    if (!silent && !hasCachedData) {
       setLoadingProfile(true);
-      setProfileError('');
     }
+    setProfileError('');
 
     try {
       const res = await fetch(`${PYTHON_API_BASE}/api/v1/auth/profile`, {
@@ -122,18 +123,34 @@ export default function NavigatorDashboard() {
         last_login_at: data.last_login_at || ''
       });
       localStorage.setItem('username', data.username);
+      if (data.email) localStorage.setItem('user_email', data.email);
     } catch (err) {
-      if (!silent) {
+      if (!silent && !hasCachedData) {
         setProfileError(err.message || 'Failed to fetch user profile.');
       }
     } finally {
-      if (!silent) {
-        setLoadingProfile(false);
-      }
+      setLoadingProfile(false);
     }
   };
 
   const handleOpenProfile = () => {
+    const token = localStorage.getItem('token');
+    const cachedUsername = localStorage.getItem('username');
+    const cachedEmail = localStorage.getItem('user_email');
+
+    if (token && cachedUsername) {
+      setUserAccount((prev) => ({
+        ...prev,
+        username: cachedUsername,
+        email: prev.email || cachedEmail || ''
+      }));
+      setLoadingProfile(false);
+      setProfileError('');
+      setShowProfileModal(true);
+      fetchUserProfile(true);
+      return;
+    }
+
     setShowProfileModal(true);
     fetchUserProfile(false);
   };
@@ -215,6 +232,7 @@ export default function NavigatorDashboard() {
               last_login_at: data.last_login_at || '',
             });
             localStorage.setItem('username', data.username);
+            if (data.email) localStorage.setItem('user_email', data.email);
           }
         } catch {
           // Silent background sync
